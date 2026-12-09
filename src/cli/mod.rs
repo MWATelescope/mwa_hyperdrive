@@ -304,17 +304,60 @@ fn setup_logging(verbosity: u8) -> Result<(), log::SetLoggerError> {
 /// uncommitted changes when it was built). Written to the `GITLABEL` key of
 /// uvfits and calibration solutions files, so that the code that made a file
 /// can be found from the file alone: the version (`SOFTWARE`) is shared by
-/// every commit between releases. Without git information (e.g. when built
-/// from a crates.io package), it is `v` and the version.
+/// every commit between releases.
+///
+/// Docker images are built from a source tree without `.git`, so there is no
+/// `git describe`; CI gives the commit in the `HYPERDRIVE_GIT_SHA` environment
+/// variable at build time instead, and the label is then `v<version>-g<hash>`.
+/// With neither (e.g. a crates.io build), it is `v` and the version.
 pub(crate) fn git_label() -> String {
-    let dirty = if GIT_DIRTY == Some(true) {
-        "-dirty"
-    } else {
-        ""
-    };
-    match GIT_VERSION {
-        Some(version) => format!("{version}{dirty}"),
-        None => format!("v{}", env!("CARGO_PKG_VERSION")),
+    label_from(
+        GIT_VERSION,
+        GIT_DIRTY == Some(true),
+        option_env!("HYPERDRIVE_GIT_SHA"),
+        env!("CARGO_PKG_VERSION"),
+    )
+}
+
+fn label_from(
+    git_version: Option<&str>,
+    dirty: bool,
+    build_sha: Option<&str>,
+    pkg_version: &str,
+) -> String {
+    let dirty = if dirty { "-dirty" } else { "" };
+    match (git_version, build_sha.filter(|s| !s.is_empty())) {
+        (Some(version), _) => format!("{version}{dirty}"),
+        (None, Some(sha)) => format!("v{pkg_version}-g{}", &sha[..sha.len().min(7)]),
+        (None, None) => format!("v{pkg_version}"),
+    }
+}
+
+#[cfg(test)]
+mod git_label_tests {
+    use super::label_from;
+
+    #[test]
+    fn git_label_prefers_git_describe_then_the_build_hash_then_the_version() {
+        assert_eq!(
+            label_from(
+                Some("v0.11.0-3-g1a2b3c4"),
+                false,
+                Some("ffffffffff"),
+                "0.11.0"
+            ),
+            "v0.11.0-3-g1a2b3c4"
+        );
+        assert_eq!(
+            label_from(Some("v0.11.0-3-g1a2b3c4"), true, None, "0.11.0"),
+            "v0.11.0-3-g1a2b3c4-dirty"
+        );
+        assert_eq!(
+            label_from(None, false, Some("2f1adc03ab6e8f1c"), "0.11.0"),
+            "v0.11.0-g2f1adc0"
+        );
+        assert_eq!(label_from(None, false, Some(""), "0.11.0"), "v0.11.0");
+        assert_eq!(label_from(None, false, None, "0.11.0"), "v0.11.0");
     }
 }
 
