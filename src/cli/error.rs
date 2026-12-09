@@ -504,6 +504,7 @@ impl From<BeamError> for HyperdriveError {
             | BeamError::InconsistentDelays { .. }
             | BeamError::DelayGainsDimensionMismatch { .. } => Self::Delays(s),
             BeamError::Unrecognised(_)
+            | BeamError::BadKnotSpacing(_)
             | BeamError::BadTileIndex { .. }
             | BeamError::HyperbeamFee(_)
             | BeamError::HyperbeamInitFee(_)

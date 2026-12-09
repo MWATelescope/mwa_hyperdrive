@@ -57,6 +57,35 @@ pub(crate) struct BeamArgs {
     /// provided by the MWA_BEAM_FILE environment variable.
     #[arg(long, help_heading = "BEAM", help = BEAM_FILE_HELP.as_str())]
     pub(crate) beam_file: Option<PathBuf>,
+
+    /// The spacing of the frequencies at which the beam is evaluated when
+    /// modelling, e.g. 80kHz or 1.28MHz. Beam responses at fine channels are
+    /// splined from the responses at these "knots". The default (1.28MHz) is
+    /// the MWA coarse-channel width and the resolution of the standard FEE
+    /// beam file. A beam file sampled more finely (e.g. 10 kHz) is thinned to
+    /// knots at least this far apart; a smaller spacing follows it more
+    /// closely, but beam-response memory grows with the number of knots.
+    #[arg(long, help_heading = "BEAM")]
+    pub(crate) beam_knot_spacing: Option<String>,
+}
+
+/// Parse `--beam-knot-spacing` into Hz; `None` is the default.
+pub(crate) fn parse_beam_knot_spacing(s: Option<&str>) -> Result<f64, BeamError> {
+    let Some(s) = s else {
+        return Ok(crate::beam::DEFAULT_BEAM_KNOT_SPACING_HZ);
+    };
+    let (quantity, format) =
+        crate::unit_parsing::parse_freq(s).map_err(|_| BeamError::BadKnotSpacing(s.to_string()))?;
+    let hz = match format {
+        None | Some(crate::unit_parsing::FreqFormat::Hz) => quantity,
+        Some(crate::unit_parsing::FreqFormat::kHz) => 1e3 * quantity,
+        Some(crate::unit_parsing::FreqFormat::MHz) => 1e6 * quantity,
+    };
+    if hz.is_finite() && hz > 0.0 {
+        Ok(hz)
+    } else {
+        Err(BeamError::BadKnotSpacing(s.to_string()))
+    }
 }
 
 impl BeamArgs {
@@ -67,6 +96,7 @@ impl BeamArgs {
             delays: self.delays.or(other.delays),
             unity_dipole_gains: self.unity_dipole_gains || other.unity_dipole_gains,
             beam_file: self.beam_file.or(other.beam_file),
+            beam_knot_spacing: self.beam_knot_spacing.or(other.beam_knot_spacing),
         }
     }
 
@@ -83,10 +113,19 @@ impl BeamArgs {
             delays: user_dipole_delays,
             unity_dipole_gains,
             beam_file,
+            beam_knot_spacing,
         } = self;
 
         let mut printer = InfoPrinter::new("Beam info".into());
         debug!("Beam file: {beam_file:?}");
+
+        // Set from this run's option either way, so that a previous run in the
+        // same process (e.g. a test) can't leave its spacing behind.
+        let knot_spacing_hz = parse_beam_knot_spacing(beam_knot_spacing.as_deref())?;
+        crate::beam::set_beam_knot_spacing_hz(knot_spacing_hz);
+        if knot_spacing_hz != crate::beam::DEFAULT_BEAM_KNOT_SPACING_HZ {
+            printer.push_line(format!("Beam knot spacing: {} kHz", knot_spacing_hz / 1e3).into());
+        }
 
         let beam_type = match (
             no_beam,

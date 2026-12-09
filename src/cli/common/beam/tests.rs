@@ -261,3 +261,21 @@ fn test_analytic_gains_and_warnings() {
         .unwrap();
     }
 }
+
+#[test]
+fn beam_knot_spacing_parses_frequencies() {
+    use super::parse_beam_knot_spacing as parse;
+    assert_eq!(parse(None).unwrap(), 1.28e6);
+    assert_eq!(parse(Some("80kHz")).unwrap(), 80e3);
+    assert_eq!(parse(Some("1.28MHz")).unwrap(), 1.28e6);
+    assert_eq!(parse(Some("40000")).unwrap(), 40e3);
+    for bad in ["0", "-80kHz", "fast", "80 seconds", ""] {
+        assert!(
+            matches!(
+                parse(Some(bad)),
+                Err(crate::beam::BeamError::BadKnotSpacing(_))
+            ),
+            "{bad:?} should be refused"
+        );
+    }
+}

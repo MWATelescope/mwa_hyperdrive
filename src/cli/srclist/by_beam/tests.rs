@@ -41,6 +41,7 @@ fn test_srclist_by_beam() {
         collapse_into_single_source: false,
         rts_base_source: None,
         beam_args: BeamArgs {
+            beam_knot_spacing: None,
             beam_type: Some("fee".to_string()),
             no_beam: false,
             delays: None,
@@ -94,6 +95,7 @@ fn get_args(
         collapse_into_single_source,
         rts_base_source,
         beam_args: BeamArgs {
+            beam_knot_spacing: None,
             beam_type: Some("fee".to_string()),
             no_beam: false,
             delays: None,

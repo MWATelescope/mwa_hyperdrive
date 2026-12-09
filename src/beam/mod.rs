@@ -26,6 +26,7 @@ pub(crate) use spline::BeamFreqSpline;
 
 use std::{path::Path, str::FromStr};
 
+use crossbeam_utils::atomic::AtomicCell;
 use itertools::Itertools;
 use log::{debug, warn};
 use marlu::{AzEl, Jones};
@@ -48,7 +49,29 @@ use crate::gpu::{DevicePointer, GpuFloat};
 /// scale with the number of knots, so evaluating at every fine channel would
 /// multiply their memory by the number of fine channels per coarse channel
 /// (32 for 40 kHz channels).
-pub(crate) const BEAM_KNOT_SPACING_HZ: f64 = 1.28e6;
+///
+/// This is the default; `--beam-knot-spacing` changes it (see
+/// [`beam_knot_spacing_hz`]). A smaller spacing follows a finely-sampled beam
+/// file more closely, at the cost of beam-response memory proportional to the
+/// number of knots.
+pub(crate) const DEFAULT_BEAM_KNOT_SPACING_HZ: f64 = 1.28e6;
+
+/// The knot spacing \[Hz\] in use. Like [`crate::model::MODEL_DEVICE`], this is
+/// set once per run from the command line.
+static BEAM_KNOT_SPACING_HZ: AtomicCell<f64> = AtomicCell::new(DEFAULT_BEAM_KNOT_SPACING_HZ);
+
+/// The beam knot spacing \[Hz\] in use ([`DEFAULT_BEAM_KNOT_SPACING_HZ`]
+/// unless set with [`set_beam_knot_spacing_hz`]).
+pub(crate) fn beam_knot_spacing_hz() -> f64 {
+    BEAM_KNOT_SPACING_HZ.load()
+}
+
+/// Use this beam knot spacing \[Hz\] from now on. Every run sets it (to the
+/// default if the option wasn't given), so that an earlier run in the same
+/// process can't leak its value into a later one.
+pub(crate) fn set_beam_knot_spacing_hz(spacing_hz: f64) {
+    BEAM_KNOT_SPACING_HZ.store(spacing_hz);
+}
 
 /// Supported beam types.
 #[derive(
@@ -194,7 +217,7 @@ pub trait Beam: Sync + Send {
     /// right for beams whose responses are cheap to store, because the
     /// modellers' beam-response arrays scale with the number of knots.
     /// Beams that are defined at any frequency should instead return knots
-    /// about [`BEAM_KNOT_SPACING_HZ`] apart (see [`AnalyticBeam`]).
+    /// about [`beam_knot_spacing_hz`] apart (see [`AnalyticBeam`]).
     fn get_beam_knots(&self, freqs_hz: &[f64]) -> Vec<f64> {
         let mut knots: Vec<f64> = freqs_hz
             .iter()
@@ -631,12 +654,21 @@ pub(crate) fn thin_freqs(freqs_hz: &[f64], min_spacing_hz: f64) -> Vec<f64> {
 
 /// The beam knots for a beam that is defined at the frequencies
 /// `beam_freqs_hz` (ascending): those spanning `freqs_hz`
-/// ([`spanning_freqs`]), thinned to be at least [`BEAM_KNOT_SPACING_HZ`]
+/// ([`spanning_freqs`]), thinned to be at least [`beam_knot_spacing_hz`]
 /// apart ([`thin_freqs`]), so that a finely-sampled beam (e.g. a 10 kHz
 /// interpolated FEE file) doesn't need a knot per fine channel. Warns if the
 /// fine channels extend beyond the beam frequencies, because the beam is then
 /// clamped at its end frequency rather than extrapolated.
 pub(crate) fn beam_knots_from_file_freqs(beam_freqs_hz: &[f64], freqs_hz: &[f64]) -> Vec<f64> {
+    beam_knots_from_file_freqs_with_spacing(beam_freqs_hz, freqs_hz, beam_knot_spacing_hz())
+}
+
+/// [`beam_knots_from_file_freqs`] with an explicit knot spacing \[Hz\].
+pub(crate) fn beam_knots_from_file_freqs_with_spacing(
+    beam_freqs_hz: &[f64],
+    freqs_hz: &[f64],
+    spacing_hz: f64,
+) -> Vec<f64> {
     if let (Some(&first), Some(&last)) = (beam_freqs_hz.first(), beam_freqs_hz.last()) {
         let (min, max) = freqs_hz
             .iter()
@@ -653,19 +685,25 @@ pub(crate) fn beam_knots_from_file_freqs(beam_freqs_hz: &[f64], freqs_hz: &[f64]
             );
         }
     }
-    thin_freqs(
-        &spanning_freqs(beam_freqs_hz, freqs_hz),
-        BEAM_KNOT_SPACING_HZ,
-    )
+    thin_freqs(&spanning_freqs(beam_freqs_hz, freqs_hz), spacing_hz)
 }
 
 /// The beam knots for a beam that is defined at any frequency: the multiples
-/// of [`BEAM_KNOT_SPACING_HZ`] (the MWA coarse-channel centres) spanning
+/// of [`beam_knot_spacing_hz`] (by default the MWA coarse-channel centres) spanning
 /// `freqs_hz`, plus `num_guard` more on each side so that the spline's
 /// not-a-knot end conditions are applied away from the band being modelled.
 /// A beam that is defined at any frequency is evaluated at the knots, so all
 /// of them are at least one spacing above zero.
 pub(crate) fn beam_knots_on_grid(freqs_hz: &[f64], num_guard: usize) -> Vec<f64> {
+    beam_knots_on_grid_with_spacing(freqs_hz, num_guard, beam_knot_spacing_hz())
+}
+
+/// [`beam_knots_on_grid`] with an explicit knot spacing \[Hz\].
+pub(crate) fn beam_knots_on_grid_with_spacing(
+    freqs_hz: &[f64],
+    num_guard: usize,
+    spacing_hz: f64,
+) -> Vec<f64> {
     let (Some(min), Some(max)) = (
         freqs_hz.iter().copied().reduce(f64::min),
         freqs_hz.iter().copied().reduce(f64::max),
@@ -675,9 +713,7 @@ pub(crate) fn beam_knots_on_grid(freqs_hz: &[f64], num_guard: usize) -> Vec<f64>
     // Work in integer multiples of the spacing so that the knots are exact
     // multiples of it (and the same for any set of channels within the same
     // coarse channels).
-    let i_lo = ((min / BEAM_KNOT_SPACING_HZ).floor() as i64 - num_guard as i64).max(1);
-    let i_hi = ((max / BEAM_KNOT_SPACING_HZ).ceil() as i64 + num_guard as i64).max(i_lo);
-    (i_lo..=i_hi)
-        .map(|i| i as f64 * BEAM_KNOT_SPACING_HZ)
-        .collect()
+    let i_lo = ((min / spacing_hz).floor() as i64 - num_guard as i64).max(1);
+    let i_hi = ((max / spacing_hz).ceil() as i64 + num_guard as i64).max(i_lo);
+    (i_lo..=i_hi).map(|i| i as f64 * spacing_hz).collect()
 }
