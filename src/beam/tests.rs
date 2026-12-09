@@ -713,3 +713,29 @@ fn beam_knots_on_grid_span_with_guards() {
     // Never at or below zero.
     assert_abs_diff_eq!(beam_knots_on_grid(&[1e6], 2)[0], 1.28e6);
 }
+
+#[test]
+fn beam_knot_spacing_sets_how_densely_a_fine_file_is_sampled() {
+    // A 10 kHz file over the EoR1-high band, and the pipeline's 80 kHz channels.
+    let file: Vec<f64> = (0..=3000).map(|i| 167e6 + 10e3 * i as f64).collect();
+    let freqs: Vec<f64> = (0..384).map(|i| 167.06e6 + 80e3 * i as f64).collect();
+
+    // The default thins it to about every 1.28 MHz ...
+    let coarse =
+        beam_knots_from_file_freqs_with_spacing(&file, &freqs, DEFAULT_BEAM_KNOT_SPACING_HZ);
+    assert_eq!(coarse.len(), 25);
+    assert_abs_diff_eq!(coarse[1] - coarse[0], 1.28e6);
+    // ... and a spacing of the channel width keeps a knot at every channel.
+    let fine = beam_knots_from_file_freqs_with_spacing(&file, &freqs, 80e3);
+    // (The file ends at 197.00 MHz, so the last 9 channels have no knot of their
+    // own: 375 channels in the file, plus its end point.)
+    assert_eq!(fine.len(), 376);
+    for f in freqs.iter().filter(|&&f| f <= 197e6) {
+        assert!(fine.iter().any(|k| (k - f).abs() < 1.0), "no knot at {f}");
+    }
+
+    // The analytic beams take multiples of the spacing.
+    let grid = beam_knots_on_grid_with_spacing(&[150.04e6, 150.08e6], 0, 80e3);
+    assert_abs_diff_eq!(grid[0], 150.0e6);
+    assert!(grid.windows(2).all(|w| (w[1] - w[0] - 80e3).abs() < 1.0));
+}

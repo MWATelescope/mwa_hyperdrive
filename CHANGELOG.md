@@ -10,6 +10,13 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `--beam-knot-spacing` (default 1.28MHz) sets the spacing of the frequencies at
+  which the beam is evaluated when modelling; beam responses at fine channels
+  are splined from them. A beam file sampled more finely than this (e.g. the
+  10 kHz interpolated FEE file) is thinned to knots at least this far apart, so
+  a smaller spacing (e.g. 80kHz, the width of a fine channel) follows it more
+  closely, and recovers what modelling did before the beams were splined, at a
+  cost in memory that grows with the number of knots.
 - Hyperdrive does not correct the digital gains (when it reads raw MWA data) if
   the correlator already did. Note: the MWAX correlator does not yet have this
   feature. This change makes Hyperdrive ready for it. Fixes #119.

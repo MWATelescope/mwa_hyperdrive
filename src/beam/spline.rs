@@ -10,7 +10,7 @@
 //! the fine channels being modelled. The analytic beams are defined at any
 //! frequency, but are splined the same way from knots on the 1.28 MHz grid so
 //! that the beam-response arrays don't scale with the number of fine channels
-//! (see [`crate::beam::BEAM_KNOT_SPACING_HZ`]).
+//! (see [`crate::beam::beam_knot_spacing_hz`]).
 //!
 //! This is the same interpolation scheme used to make the 10 kHz FEE file
 //! `MWA_embedded_element_pattern_rev2_interp_167_197MHz.h5` (a not-a-knot

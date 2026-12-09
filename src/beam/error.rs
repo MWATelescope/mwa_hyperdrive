@@ -16,6 +16,9 @@ pub enum BeamError {
     )]
     Unrecognised(String),
 
+    #[error("Couldn't use --beam-knot-spacing '{0}': it must be a positive frequency, e.g. 80kHz or 1.28MHz (the default)")]
+    BadKnotSpacing(String),
+
     #[error(
         "Tried to set up a '{0}' beam, which requires MWA dipole delays, but none are available"
     )]

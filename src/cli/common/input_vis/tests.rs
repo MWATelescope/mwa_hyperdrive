@@ -617,6 +617,7 @@ fn sparse_timeblocks_with_averaging() {
     let args = VisSimulateArgs {
         args_file: None,
         beam_args: BeamArgs {
+            beam_knot_spacing: None,
             beam_type: None,
             no_beam: true,
             delays: None,
