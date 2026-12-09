@@ -78,6 +78,9 @@ ARG HIP_ARCH=""
 ARG FEATURES=""
 # optional, example: "-C target-cpu=native"
 ARG RUSTFLAGS=""
+# optional, the commit being built (the source is added without .git, so hyperdrive
+# cannot find it itself); recorded in the GITLABEL key of the files it writes
+ARG GIT_SHA=""
 
 ADD . /mwa_hyperdrive
 WORKDIR /mwa_hyperdrive
@@ -94,6 +97,7 @@ ARG TEST_SHIM=""
 RUN [ -z "$CUDA_COMPUTE" ] || export "HYPERDRIVE_CUDA_COMPUTE=${CUDA_COMPUTE}"; \
     [ -z "$HIP_ARCH" ] || export "HYPERDRIVE_HIP_ARCH=${HIP_ARCH}"; \
     [ -z "$RUSTFLAGS" ] || export "CARGO_BUILD_RUSTFLAGS=${RUSTFLAGS}"; \
+    [ -z "$GIT_SHA" ] || export "HYPERDRIVE_GIT_SHA=${GIT_SHA}"; \
     [ -z "$TEST_SHIM" ] || eval ${TEST_SHIM} && \
     cargo install --path . --features=${FEATURES} --locked \
     && cargo clean

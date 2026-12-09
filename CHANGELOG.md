@@ -10,6 +10,11 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Calibration solutions files and uvfits files record the `git describe` label
+  of the hyperdrive that wrote them (e.g. `v0.11.0-3-g1a2b3c4`) in a `GITLABEL`
+  key (for uvfits, in the primary header, through Marlu's `with_git_label`). The
+  version alone is the same for every commit between releases, so a file could
+  not be matched to the code that made it.
 - Hyperdrive does not correct the digital gains (when it reads raw MWA data) if
   the correlator already did. Note: the MWAX correlator does not yet have this
   feature. This change makes Hyperdrive ready for it. Fixes #119.

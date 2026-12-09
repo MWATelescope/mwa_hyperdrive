@@ -761,6 +761,10 @@ pub(crate) fn write(sols: &CalibrationSolutions, file: &Path) -> Result<(), Solu
         ),
     )?;
 
+    // The git label ("GITLABEL") says which commit made the file; the version
+    // in "SOFTWARE" is the same for every commit between releases.
+    hdu.write_key(&mut fptr, "GITLABEL", crate::cli::git_label())?;
+
     // Write out the current command-line call ("CMDLINE").
     unsafe {
         // It's possible that the command-line call has invalid UTF-8. So use

@@ -274,7 +274,8 @@ pub(crate) fn write_vis(
                     Some(&history),
                 )?
                 .with_conventions(pol_convention, uvw_frame)?
-                .with_vis_units(vis_units)?;
+                .with_vis_units(vis_units)?
+                .with_git_label(&crate::cli::git_label())?;
                 Box::new(uvfits)
             }
 

@@ -122,6 +122,10 @@ name = "bench"
 harness = false
 
 [patch.crates-io]
+# DRAFT: until Marlu releases `UvfitsWriter::with_git_label` (MWATelescope/Marlu#67),
+# build against that branch. Delete this line once it is released and the
+# versions above are bumped to match.
+marlu = { git = "https://github.com/MWATelescope/Marlu", branch = "uvfits-gitlabel" }
 # Temp soft links here while testing
 #birli = { git = "https://github.com/MWATelescope/Birli", branch = "issue-190" }
 #mwa_hyperbeam = { git = "https://github.com/MWATelescope/mwa_hyperbeam", branch = "mwalib2" }
