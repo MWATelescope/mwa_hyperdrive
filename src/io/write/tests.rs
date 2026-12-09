@@ -195,6 +195,15 @@ fn test_vis_output_no_time_averaging_no_gaps() {
 
     // Read the visibilities in and check everything is fine.
     for (path, vis_type) in out_vis_paths {
+        if matches!(vis_type, VisOutputType::Uvfits) {
+            // The uvfits file says which hyperdrive commit wrote it.
+            let mut fptr = fitsio::FitsFile::open(&path).unwrap();
+            let hdu = fptr.primary_hdu().unwrap();
+            let git_label: String = hdu.read_key(&mut fptr, "GITLABEL").unwrap();
+            assert_eq!(git_label, crate::cli::git_label());
+            let software: String = hdu.read_key(&mut fptr, "SOFTWARE").unwrap();
+            assert_eq!(software, "mwa_hyperdrive");
+        }
         let reader: Box<dyn VisRead> = match vis_type {
             VisOutputType::Uvfits => Box::new(UvfitsReader::new(path, None, None).unwrap()),
             VisOutputType::MeasurementSet => {

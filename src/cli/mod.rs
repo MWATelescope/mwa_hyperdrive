@@ -299,6 +299,25 @@ fn setup_logging(verbosity: u8) -> Result<(), log::SetLoggerError> {
     Ok(())
 }
 
+/// The git label of this executable, as `git describe` gives it (e.g.
+/// `v0.11.0-3-g1a2b3c4`, with `-dirty` appended if the working tree had
+/// uncommitted changes when it was built). Written to the `GITLABEL` key of
+/// uvfits and calibration solutions files, so that the code that made a file
+/// can be found from the file alone: the version (`SOFTWARE`) is shared by
+/// every commit between releases. Without git information (e.g. when built
+/// from a crates.io package), it is `v` and the version.
+pub(crate) fn git_label() -> String {
+    let dirty = if GIT_DIRTY == Some(true) {
+        "-dirty"
+    } else {
+        ""
+    };
+    match GIT_VERSION {
+        Some(version) => format!("{version}{dirty}"),
+        None => format!("v{}", env!("CARGO_PKG_VERSION")),
+    }
+}
+
 /// Write many info-level log lines of how this executable was compiled.
 fn display_build_info() {
     let dirty = match GIT_DIRTY {

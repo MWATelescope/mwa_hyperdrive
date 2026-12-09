@@ -26,6 +26,12 @@ optional.
 
 `SOFTWARE` reports the software used to write this `fits` file.
 
+`GITLABEL` is the `git describe` label of the software in `SOFTWARE`, e.g.
+`v0.11.0-3-g1a2b3c4`: the last release, the number of commits since it, and the
+commit. `-dirty` is appended if the software was built with uncommitted
+changes. `SOFTWARE` only has the version, which is the same for every commit
+between releases.
+
 `CMDLINE` is the command-line call that produced this `fits` file.
 
 ### Calibration-specific

@@ -98,6 +98,15 @@ fn test_write_and_read_hyperdrive_solutions() {
     assert!(result.is_ok(), "{:?}", result.err());
     result.unwrap();
 
+    // The file says which hyperdrive commit wrote it.
+    {
+        let mut fptr = fitsio::FitsFile::open(tmp_file.path()).unwrap();
+        let hdu = fptr.primary_hdu().unwrap();
+        let git_label: String = hdu.read_key(&mut fptr, "GITLABEL").unwrap();
+        assert_eq!(git_label, crate::cli::git_label());
+        assert!(git_label.starts_with('v'), "{git_label}");
+    }
+
     let result = hyperdrive::read(tmp_file.path());
     assert!(result.is_ok(), "{:?}", result.err());
     let sols_from_disk = result.unwrap();
